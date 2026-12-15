@@ -1,0 +1,14 @@
+{
+  "name": "aura-home-iot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aura Home — ESP32 + MQTT + Node.js/Express + MongoDB + React smart home",
+  "scripts": {
+    "setup": "bash scripts/install-mongodb.sh && npm --prefix server install && npm --prefix frontend install",
+    "db": "bash scripts/mongo.sh",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix frontend run dev",
+    "dev": "bash scripts/dev.sh",
+    "build": "npm --prefix frontend run build"
+  }
+}

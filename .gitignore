@@ -1,0 +1,25 @@
+# --- Backend ---------------------------------------------------------------
+server/node_modules/
+server/.env
+
+# --- Frontend --------------------------------------------------------------
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# --- Local runtime data ----------------------------------------------------
+.data/
+*.log
+npm-debug.log*
+
+# --- ESP32 / PlatformIO ----------------------------------------------------
+esp32/.pio/
+esp32/.vscode/
+esp32/.clangd
+esp32/include/secrets.h
+esp32/secrets.h
+
+# --- Local environment -----------------------------------------------------
+.env
+.env.local
+.DS_Store
