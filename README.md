@@ -2,6 +2,13 @@
 
 Dashboard domotique natif : **ESP32 + MQTT + Express + MongoDB + React**, avec authentification **JWT** et mots de passe **bcrypt**.
 
+## Binôme
+- **Youssef El Ajbari**
+- **Bougaidan Monssef**
+
+## Sujet
+Sujet 09 — Smart Home Automation System
+
 ## Démarrage
 Mosquitto démarré sur `127.0.0.1:1883`, PlatformIO pour l'ESP32.
 
