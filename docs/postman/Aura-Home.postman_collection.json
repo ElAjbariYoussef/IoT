@@ -1,0 +1,714 @@
+{
+  "info": {
+    "_postman_id": "a7c1f4e2-3b6d-4c9a-9e21-7f5b8d0c4a11",
+    "name": "Aura Home — API",
+    "description": "Collection Postman complète pour l'API REST d'Aura Home (ESP32 + MQTT + Express + MongoDB + React).\n\n## Démarrage\n1. Importer cette collection et l'environnement `Aura Home — Local`.\n2. Sélectionner l'environnement.\n3. Exécuter `Authentification > Connexion utilisateur` (jeton `token`) et/ou `Connexion administrateur` (jeton `adminToken`).\n4. Les requêtes protégées réutilisent automatiquement le jeton Bearer.\n\n## Variables de collection\n- `baseUrl` : URL de l'API (par défaut `http://127.0.0.1:5000`).\n- `token`, `adminToken` : jetons JWT renseignés par les scripts de connexion.\n- `deviceId`, `espId`, `newEspId` : identifiants utilisés dans les URL.\n- `metric`, `historyLimit`, `journalLimit` : paramètres de requête.\n\nLes routes d'administration nécessitent le rôle `admin` (sinon HTTP 403).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Santé",
+      "description": "Vérification de l'état de l'API, de MongoDB et de la connexion MQTT.",
+      "item": [
+        {
+          "name": "État de l'API",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Le service répond ok', () => {",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.service).to.eql('aura-home-api');",
+                  "});",
+                  "pm.test('La base de données est connectée', () => {",
+                  "  pm.expect(pm.response.json().database).to.eql('connected');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            },
+            "description": "Route publique. Retourne `ok`, `service`, `version`, `time`, l'état de MongoDB (`connected`/`disconnected`) et l'état MQTT (`url`, `connected`)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Authentification",
+      "description": "Connexion, profil courant et déconnexion. Les scripts de connexion enregistrent les jetons dans les variables de collection.",
+      "item": [
+        {
+          "name": "Connexion utilisateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Jeton reçu', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(data.user.username).to.eql(pm.variables.replaceIn('{{username}}').toLowerCase());",
+                  "  pm.expect(data.user.role).to.eql('user');",
+                  "});",
+                  "pm.collectionVariables.set('token', data.token);",
+                  "console.log('Jeton utilisateur enregistré dans {{token}}');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Route publique. Authentifie un compte et retourne un jeton JWT (`token`), sa date d'expiration (`expiresAt`) et l'utilisateur (`username`, `role`). Comptes de démonstration : `user/user` et `admin/admin`.\n\nRéponses : `400` champs manquants, `401` identifiants incorrects."
+          }
+        },
+        {
+          "name": "Connexion administrateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Jeton administrateur reçu', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(data.user.role).to.eql('admin');",
+                  "});",
+                  "pm.collectionVariables.set('token', data.token);",
+                  "pm.collectionVariables.set('adminToken', data.token);",
+                  "console.log('Jeton administrateur enregistré dans {{token}} et {{adminToken}}');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Route publique. Authentifie le compte administrateur et mémorise le jeton dans `token` et `adminToken` afin d'exécuter le dossier Administration."
+          }
+        },
+        {
+          "name": "Mon profil",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Utilisateur courant retourné', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.user).to.have.property('username');",
+                  "  pm.expect(data.user).to.have.property('role');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "me"]
+            },
+            "description": "Requiert un jeton Bearer valide. Retourne l'utilisateur décodé du jeton : `id`, `username`, `role`."
+          }
+        },
+        {
+          "name": "Déconnexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Message de déconnexion', () => pm.expect(pm.response.json().ok).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "logout"]
+            },
+            "description": "Route publique. Les jetons JWT étant stateless, la déconnexion est principalement gérée côté client (suppression du jeton stocké). L'API répond `{\"ok\":true,\"message\":\"Déconnecté\"}`."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. État et lecture",
+      "description": "Consultation de l'état complet, des appareils, des nœuds ESP32, de l'historique et du journal. Accessible à tout utilisateur connecté.",
+      "item": [
+        {
+          "name": "État complet de la maison",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Instantané complet', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data).to.have.all.keys('ok','serverTime','version','scenario','presence','sensors','comfort','esps','devices','settings','automation','journal','journalTotal','history','stats');",
+                  "});",
+                  "pm.test('Scénario et appareils présents', () => {",
+                  "  pm.expect(data.scenario).to.have.property('mode');",
+                  "  pm.expect(data.devices).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/state",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "state"]
+            },
+            "description": "Requiert un jeton. Retourne l'instantané complet utilisé par le tableau de bord : `scenario`, `presence`, `sensors`, `comfort`, `esps`, `devices`, `settings`, `automation`, `journal`, `journalTotal`, `history` (120 derniers points par métrique) et `stats`. En-tête `Cache-Control: no-store`."
+          }
+        },
+        {
+          "name": "Liste des appareils",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Tableau des appareils', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.devices).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/devices",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "devices"]
+            },
+            "description": "Retourne `{ \"ok\": true, \"devices\": [...] }`. Chaque appareil physique possède `deviceId`, `id`, `name`, `room`, `slot` (`l1`/`l2`/`l3`), `pin`, `espId`, `on`, `level`, `espOnline`. Les appareils virtuels (`fan`, `heater`) ont `type: \"virtual\"`."
+          }
+        },
+        {
+          "name": "Liste des nœuds ESP32",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Tableau des nœuds', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.esps).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/esps",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "esps"]
+            },
+            "description": "Retourne `{ \"ok\": true, \"esps\": [...] }` avec pour chaque nœud : `id`, `name`, `location`, `primary`, `online`, `ip`, `rssi`, `uptime`, `firmware`, `freeHeap`, `lastSeen`, `threshold`, `sensors`, `presence`, `config.presenceTargets`, `devices` et `deviceIds`."
+          }
+        },
+        {
+          "name": "Historique des mesures",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Points d’historique', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.points).to.be.an('array');",
+                  "  pm.expect(data.metric).to.be.oneOf(['temperature', 'humidity', 'light']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/history?metric={{metric}}&limit={{historyLimit}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "history"],
+              "query": [
+                { "key": "metric", "value": "{{metric}}", "description": "temperature | humidity | light (défaut : temperature)" },
+                { "key": "limit", "value": "{{historyLimit}}", "description": "1 à 240 (défaut : 120)" }
+              ]
+            },
+            "description": "Retourne `{ \"ok\": true, \"metric\": \"temperature\", \"points\": [{\"t\": 1700000000000, \"v\": 21.5}, ...] }` triés du plus ancien au plus récent. Les mesures de plus de 24 h sont supprimées par TTL MongoDB."
+          }
+        },
+        {
+          "name": "Journal des événements",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Entrées de journal', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.entries).to.be.an('array');",
+                  "  pm.expect(data.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/journal?limit={{journalLimit}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "journal"],
+              "query": [
+                { "key": "limit", "value": "{{journalLimit}}", "description": "1 à 250 (défaut : 50)" },
+                { "key": "category", "value": "command", "disabled": true, "description": "Filtre : command, scenario, presence, automation, simulation, settings, system, sync, esp32, mqtt" },
+                { "key": "source", "value": "api", "disabled": true, "description": "Filtre sur la source (react, api, automation, esp32, system...)" }
+              ]
+            },
+            "description": "Retourne `{ \"ok\": true, \"entries\": [...], \"total\": n }`, du plus récent au plus ancien. Chaque entrée contient `id`, `ts`, `source`, `category`, `message`, `deviceId`, `detail`."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Commandes",
+      "description": "Pilotage des appareils, des scénarios et du forçage de présence. Accessible à tout utilisateur connecté.",
+      "item": [
+        {
+          "name": "Piloter un appareil",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Commande appliquée', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.message).to.be.a('string');",
+                  "  pm.expect(data.state).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"on\": true,\n  \"level\": 70,\n  \"source\": \"postman\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/devices/:id",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "devices", ":id"],
+              "variable": [
+                { "key": "id", "value": "{{deviceId}}", "description": "deviceId de l'appareil (ex. living_light, fan, heater)" }
+              ]
+            },
+            "description": "Fournir au moins un champ : `on` (booléen) et/ou `level` (0 à 100). Sans `on`, un `level` > 0 allume l'appareil ; `level: 0` l'éteint. Pour une lampe physique, la commande est publiée en MQTT (retenue) sur `home/<espId>/leds/<slot>/set`. Une commande manuelle sur la lampe gérée par l'éclairage automatique désactive cette automatisation.\n\nErreurs : `400` aucun champ fourni, `404` appareil inconnu."
+          }
+        },
+        {
+          "name": "Choisir un scénario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Scénario défini', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.state.scenario).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"auto\",\n  \"source\": \"postman\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/scenario",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "scenario"]
+            },
+            "description": "`mode` doit valoir `auto`, `present`, `night` ou `absent`. En mode `auto`, le scénario actif est recalculé selon la présence et la plage nocturne. Les autres modes appliquent immédiatement le scénario correspondant (lampes et appareils virtuels).\n\nErreurs : `400` mode invalide."
+          }
+        },
+        {
+          "name": "Forcer la présence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Forçage appliqué', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.state.presence).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"override\": true,\n  \"source\": \"postman\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/presence",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "presence"]
+            },
+            "description": "Le champ `override` est obligatoire : `true` (forcer présent), `false` (forcer absent) ou `null` (revenir aux capteurs Wi-Fi). En mode Auto, le scénario est réévalué immédiatement.\n\nErreurs : `400` champ `override` absent."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Administration",
+      "description": "Routes réservées au rôle admin. Le dossier utilise la variable `adminToken` (renseignée par « Connexion administrateur »). Avec un jeton utilisateur, l'API renvoie HTTP 403.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Modifier les réglages",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Réglages traités', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.changes).to.be.an('array');",
+                  "  pm.expect(data.state.settings).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ldrThreshold\": 30,\n  \"autoLight\": true,\n  \"autoLightLevel\": 60,\n  \"nightStart\": \"22:00\",\n  \"nightEnd\": \"07:00\",\n  \"absentSimulation\": true,\n  \"presenceStaleSec\": 120,\n  \"espStaleSec\": 30,\n  \"tempMin\": 20,\n  \"tempMax\": 24,\n  \"humMin\": 40,\n  \"humMax\": 60\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "settings"]
+            },
+            "description": "Met à jour partiellement les réglages. Champs acceptés : `ldrThreshold` (0-100), `autoLight`, `autoLightLevel` (5-100), `nightStart`/`nightEnd` (`HH:MM`), `absentSimulation`, `presenceStaleSec` (30-3600), `espStaleSec` (10-600), `tempMin`/`tempMax`, `humMin`/`humMax` (avec min < max). Le seuil LDR est propagé aux nœuds via MQTT.\n\nRéponses : `400` format horaire ou bornes invalides, `403` rôle insuffisant."
+          }
+        },
+        {
+          "name": "Simuler une présence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 ou 409 attendu', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Présence simulée', () => {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.ok).to.eql(true);",
+                  "    pm.expect(data).to.have.property('deviceId');",
+                  "  });",
+                  "} else {",
+                  "  pm.test('Simulation disponible uniquement en mode Absent', () => {",
+                  "    pm.expect(pm.response.json().error).to.include('Absent');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"postman\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/simulate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "simulate"]
+            },
+            "description": "Allume ou éteint aléatoirement une lampe pour simuler une présence. Disponible uniquement lorsque le scénario actif est `absent` ; sinon retourne `409`. Retourne `{ \"ok\": true, \"message\": \"Présence simulée\", \"deviceId\": \"...\", \"state\": {...} }`."
+          }
+        },
+        {
+          "name": "Ajouter un nœud ESP32",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 ou 409 attendu', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Nœud ajouté', () => {",
+                  "    pm.expect(data.ok).to.eql(true);",
+                  "    pm.expect(data.espId).to.be.a('string');",
+                  "  });",
+                  "  pm.collectionVariables.set('espId', data.espId);",
+                  "} else {",
+                  "  pm.test('Identifiant déjà utilisé', () => pm.expect(pm.response.json().error).to.include('existe déjà'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{newEspId}}\",\n  \"name\": \"Nœud chambre\",\n  \"location\": \"Chambre\",\n  \"ldrThreshold\": 35,\n  \"presenceTargets\": [\n    { \"name\": \"Propriétaire\", \"ip\": \"192.168.1.101\" }\n  ],\n  \"leds\": [\n    { \"slot\": \"l1\", \"enabled\": true, \"name\": \"Lampe chambre\" },\n    { \"slot\": \"l2\", \"enabled\": false },\n    { \"slot\": \"l3\", \"enabled\": false }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/esps",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "esps"]
+            },
+            "description": "Enregistre un nouveau nœud ESP32. `id` est optionnel (généré automatiquement `esp32-02`, etc.) ; il doit contenir 2 à 32 caractères parmi lettres minuscules, chiffres, `-` et `_`. Les sorties `leds` activées créent les appareils `<id>_l1`, `<id>_l2`, `<id>_l3`. `presenceTargets` accepte jusqu'à 12 cibles `{name, ip}` (ou une chaîne `Nom=IP` par ligne). Les réglages sont synchronisés via MQTT.\n\nErreurs : `400` identifiant invalide, `409` identifiant déjà utilisé."
+          }
+        },
+        {
+          "name": "Modifier un nœud ESP32",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Nœud mis à jour', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.espId).to.eql(pm.collectionVariables.get('espId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nœud du salon\",\n  \"location\": \"Salon\",\n  \"ldrThreshold\": 30,\n  \"presenceTargets\": [\n    { \"name\": \"Propriétaire\", \"ip\": \"192.168.1.101\" },\n    { \"name\": \"Invité\", \"ip\": \"192.168.1.102\" }\n  ],\n  \"leds\": [\n    { \"slot\": \"l1\", \"enabled\": true, \"name\": \"Lampe du salon\" },\n    { \"slot\": \"l2\", \"enabled\": true, \"name\": \"Lampe de la chambre\" },\n    { \"slot\": \"l3\", \"enabled\": true, \"name\": \"Lampe du couloir\" }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/esps/:id",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "esps", ":id"],
+              "variable": [
+                { "key": "id", "value": "{{espId}}", "description": "Identifiant du nœud (ex. esp32-01)" }
+              ]
+            },
+            "description": "Met à jour partiellement le nœud : `name`, `location`, `ldrThreshold`, `presenceTargets`, `leds`. Désactiver une sortie supprime l'appareil associé et l'éteint via MQTT. Un ordre `report` est envoyé au nœud pour resynchroniser ses données.\n\nErreurs : `404` nœud inconnu, `409` collision d'identifiant d'appareil."
+          }
+        },
+        {
+          "name": "Supprimer un nœud ESP32",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Nœud supprimé', () => {",
+                  "  pm.expect(data.ok).to.eql(true);",
+                  "  pm.expect(data.message).to.include('supprimé');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/esps/:id",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "esps", ":id"],
+              "variable": [
+                { "key": "id", "value": "{{espId}}", "description": "Identifiant du nœud à supprimer" }
+              ]
+            },
+            "description": "Supprime le nœud et tous ses appareils physiques (extinction publiée en MQTT). Si le nœud était principal, le nœud suivant devient principal.\n\nErreurs : `404` nœud inconnu."
+          }
+        },
+        {
+          "name": "Effacer le journal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Journal effacé', () => pm.expect(pm.response.json().ok).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"postman\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/journal",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "journal"]
+            },
+            "description": "Vide le journal des événements (toutes les entrées). Réservé au rôle admin."
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:5000", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "adminToken", "value": "", "type": "string" },
+    { "key": "username", "value": "user", "type": "string" },
+    { "key": "password", "value": "user", "type": "string" },
+    { "key": "adminUsername", "value": "admin", "type": "string" },
+    { "key": "adminPassword", "value": "admin", "type": "string" },
+    { "key": "deviceId", "value": "living_light", "type": "string" },
+    { "key": "espId", "value": "esp32-01", "type": "string" },
+    { "key": "newEspId", "value": "esp32-02", "type": "string" },
+    { "key": "metric", "value": "temperature", "type": "string" },
+    { "key": "historyLimit", "value": "120", "type": "string" },
+    { "key": "journalLimit", "value": "50", "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  }
+}
